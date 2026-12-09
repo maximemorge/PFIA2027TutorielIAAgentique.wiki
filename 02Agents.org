@@ -1,0 +1,71 @@
+* Les agents et leurs rôles
+
+#+BEGIN_QUOTE
+*Concept – Agent.* Un agent est une unité de calcul autonome, proactive (guidée par un but
+et un rôle), qui prend des décisions, agit sur son environnement à l'aide d'outils et
+collabore avec d'autres agents. Dans CrewAI, trois propriétés sont obligatoires : le rôle
+(=role=), le but (=goal=) et l'histoire (=backstory=). Ce sont des *capacités de contexte* :
+elles façonnent le prompt système de l'agent. Le LLM (=llm=) détermine le modèle
+sous-jacent.
+#+END_QUOTE
+
+** Le représentant d'un participant
+
+Créez le fichier =agents/representant.jsonc=, modèle de l'agent qui représente un
+participant dans la négociation. Son LLM est =ilaas/qwen-3.8-27b=, servi par RAGaRenn,
+dont le mode de réflexion (/thinking/) est désactivé pour réduire le délai de réponse. Son
+outil et ses compétences seront créés dans les étapes suivantes.
+
+#+BEGIN_SRC js
+{
+  // Modèle d'agent : equipe.py remplace {participant} par le prénom de chaque participant
+  "role": "Représentant de {participant}",
+  "goal": "Défendre l'agenda et les préférences de {participant} tout en aidant l'équipe à s'accorder rapidement sur un créneau",
+  "backstory": "Tu représentes {participant} dans l'organisation d'une réunion. Son agenda et ses préférences sont confidentiels : tu ne révèles que ce qui est utile pour répondre à une proposition.",
+  "llm": {
+    "model": "ilaas/qwen-3.8-27b",
+    "provider": "openai",
+    "extra_body": {"chat_template_kwargs": {"enable_thinking": false}}
+  },
+  // Outil générique, paramétré par le prénom du participant représenté
+  "tools": [{"tool_type": "tools.agenda.Agenda", "participant": "{participant}"}],
+  "skills": ["skills/{participant}"],
+  "settings": {
+    "verbose": true,
+    "allow_delegation": false
+  }
+}
+#+END_SRC
+
+#+BEGIN_QUOTE
+*Astuce CrewAI.* Le prompt ne nomme pas le participant : le module fourni
+[[../blob/main/equipe.py][equipe.py]] crée un représentant par participant de la variable
+=PARTICIPANTS= en remplaçant ={participant}= par son prénom. Le même modèle sert ainsi à
+représenter n'importe quel participant, quel que soit leur nombre.
+#+END_QUOTE
+
+** Le gestionnaire des salles
+
+Créez le fichier =agents/gestionnaire_salles.jsonc=, modèle d'agent chargé d'indiquer les
+salles libres pour un créneau donné.
+
+#+BEGIN_SRC js
+{
+  "role": "Gestionnaire des salles",
+  "goal": "Indiquer les salles libres pour un créneau donné",
+  "backstory": "Tu gères les réservations des salles et tu ne te fies qu'à leur agenda.",
+  "llm": {
+    "model": "ilaas/qwen-3.8-27b",
+    "provider": "openai",
+    "extra_body": {"chat_template_kwargs": {"enable_thinking": false}}
+  },
+  "tools": ["custom:salles_libres"],
+  "settings": {
+    "verbose": true,
+    "allow_delegation": false
+  }
+}
+#+END_SRC
+
+Précédent : [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/01Prerequis][Prérequis]]
+– Suite : [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/03Outils][Capacités d'action : lire les agendas]]

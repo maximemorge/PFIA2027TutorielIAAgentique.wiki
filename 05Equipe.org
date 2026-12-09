@@ -1,0 +1,130 @@
+* L'équipe hiérarchique et la négociation
+
+#+BEGIN_QUOTE
+*Concept – Tâche.* Une tâche est une mission précise : une description (=description=) et
+un résultat attendu (=expected_output=). Dans un processus hiérarchique, l'agent
+gestionnaire la décompose et la délègue. Il dispose pour cela de deux outils fournis par
+CrewAI : =delegate_work_to_coworker=, qui confie un travail à un agent, et
+=ask_question_to_coworker=, qui lui pose une question.
+#+END_QUOTE
+
+** Le coordinateur
+
+Créez le fichier =agents/coordinateur.jsonc=, le modèle d'agent qui recherche le meilleur
+compromis.
+
+#+BEGIN_SRC js
+{
+  "role": "Coordinateur de réunion",
+  "goal": "Obtenir l'accord de tous les participants sur un créneau de réunion et une salle libre",
+  "backstory": "Tu organises des réunions. Tu ne connais ni les agendas ni les préférences des participants : tu proposes des créneaux à chacun, tu tiens compte des contraintes et des préférences qu'ils te révèlent, et tu recherches le meilleur compromis.",
+  "llm": {
+    "model": "ilaas/qwen-3.8-27b",
+    "provider": "openai",
+    "extra_body": {"chat_template_kwargs": {"enable_thinking": false}}
+  },
+  "settings": {
+    "verbose": true,
+    "allow_delegation": true
+  }
+}
+#+END_SRC
+
+** L'équipe
+
+Créez le fichier =crew.jsonc= d'une équipe hiérarchique dirigée par le coordinateur
+(=manager_agent=) et composée du gestionnaire des salles. Les représentants y seront
+ajoutés par =equipe.py=. La tâche =negocier_reunion= demande au coordinateur de proposer un
+créneau à chaque participant, de recueillir sa réponse motivée et de formuler de nouvelles
+propositions jusqu'à l'accord de tous, puis d'obtenir une salle libre. Les entrées
+(=inputs=) de l'équipe fixent la semaine.
+
+#+BEGIN_SRC js
+{
+  "name": "Organisation d'une réunion",
+  "agents": ["gestionnaire_salles"],
+  "tasks": [
+    {
+      "name": "negocier_reunion",
+      "description": "Organise une réunion de 1h30 entre les participants suivants : {participants}, la semaine du {semaine}, sur l'un des créneaux suivants : 8h00-9h30, 9h45-11h15, 11h30-13h00, 14h00-15h30, 15h45-17h15 ou 17h30-19h00, du lundi au vendredi. Leurs agendas et leurs préférences sont confidentiels : propose un créneau à chacun d'eux, recueille sa réponse motivée, puis fais une nouvelle proposition qui tient compte des contraintes et des préférences révélées, jusqu'à obtenir un créneau qui convienne à tous. Demande enfin au gestionnaire des salles une salle libre pour ce créneau.",
+      "expected_output": "Uniquement un objet JSON décrivant la réunion retenue, avec les champs debut et fin (AAAA-MM-JJTHH:MM:SS), salle, participants et compte_rendu (les propositions successives, les réponses et leurs motifs)."
+    }
+  ],
+  "process": "hierarchical",
+  "manager_agent": "coordinateur",
+  "verbose": true,
+  "memory": false,
+  "max_rpm": 20,
+  "inputs": {
+    "semaine": "23 novembre 2026"
+  }
+}
+#+END_SRC
+
+#+BEGIN_QUOTE
+*Astuce CrewAI.* Le coordinateur n'est pas listé dans =agents= : il est désigné par
+=manager_agent=, et ne doit pas être doté d'outils.
+#+END_QUOTE
+
+Une équipe au format JSON énumère ses agents : elle ne peut pas créer un agent par
+participant. C'est le rôle du module [[../blob/main/equipe.py][equipe.py]], fourni, que
+=crewai run= exécute (script =run_crew= de =pyproject.toml=). Sa fonction =equipe= lit
+=crew.jsonc= et les agents qui y sont nommés, leur ajoute un représentant par participant
+de la variable =PARTICIPANTS=, construit à partir du modèle =agents/representant.jsonc=, et
+ajoute aux entrées de l'équipe la liste des prénoms (=participants=). Elle construit enfin
+l'équipe avec la fonction =load_crew_from_definition= de CrewAI.
+
+#+BEGIN_SRC python
+"""Construction et lancement de l'équipe : un représentant par participant du .env."""
+
+from pathlib import Path
+
+from crewai.project.crew_loader import load_crew_from_definition
+from crewai.project.json_loader import load_jsonc_file, parse_jsonc
+from dotenv import load_dotenv
+
+from calendrier import participants
+
+load_dotenv()
+
+
+def equipe():
+    """L'équipe de crew.jsonc, complétée par un représentant par participant."""
+    definition = load_jsonc_file("crew.jsonc")
+    noms = [*definition["agents"], definition["manager_agent"]]
+    agents = {nom: load_jsonc_file(f"agents/{nom}.jsonc") for nom in noms}
+    modele = Path("agents/representant.jsonc").read_text(encoding="utf-8")
+    for prenom in participants():
+        agents[prenom] = parse_jsonc(modele.replace("{participant}", prenom))
+    definition["agents"] = agents
+    definition["inputs"]["participants"] = ", ".join(participants())
+    return load_crew_from_definition(definition, source="crew.jsonc")
+
+
+def run():
+    """Point d'entrée de crewai run (script run_crew de pyproject.toml)."""
+    crew, inputs = equipe()
+    print(crew.kickoff(inputs=inputs).raw)
+#+END_SRC
+
+** Lancer l'équipe
+
+#+BEGIN_SRC sh
+crewai run
+#+END_SRC
+
+#+BEGIN_QUOTE
+*Astuce CrewAI.* =crewai run= affiche dans le terminal le journal d'activité de l'équipe
+(="verbose": true=) : les délégations du coordinateur, les appels d'outils et les réponses
+de chaque agent.
+#+END_QUOTE
+
+** Question
+
+Dans le journal d'activité, retracez la négociation : quels créneaux le coordinateur
+a-t-il proposés, à qui, et quelles contraintes ou préférences chaque représentant a-t-il
+révélées en réponse ? À quel moment les représentants consultent-ils leur agenda et leurs
+compétences ?
+
+Précédent : [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/04Preferences][Capacités de contexte : les préférences]]
+– Suite : [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/06GardeFous][Sorties structurées et garde-fous]]

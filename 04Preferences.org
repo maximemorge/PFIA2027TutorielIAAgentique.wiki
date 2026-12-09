@@ -1,0 +1,73 @@
+* Capacités de contexte : les préférences
+
+#+BEGIN_QUOTE
+*Concept – Capacités de contexte.* Les rôles, les compétences (/skills/) et les
+connaissances (/knowledge/) modifient le prompt de l'agent. Ils façonnent sa réflexion et
+les informations dont il dispose. Une compétence est un répertoire contenant un fichier
+=SKILL.md= : un en-tête (nom et description) suivi d'instructions. Seuls le nom et la
+description figurent d'emblée dans le prompt ; l'agent charge les instructions complètes,
+avec l'outil =load_skill=, lorsqu'il les juge utiles.
+#+END_QUOTE
+
+** Les préférences des participants
+
+La compétence d'un représentant décrit les préférences du participant selon trois
+niveaux : préféré, acceptable et à éviter. Créez le fichier
+=skills/Maxime/preferences/SKILL.md=.
+
+#+BEGIN_SRC markdown
+---
+name: preferences
+description: Préférences confidentielles de la personne que tu représentes sur l'horaire de ses réunions. À consulter avant de répondre à une proposition de créneau.
+---
+
+# Préférences de Maxime
+
+- Préféré : en fin de journée (17h30-19h00).
+- Acceptable : à partir de 11h30.
+- À éviter : avant 11h30, car Maxime réserve ses matinées à un travail de fond.
+#+END_SRC
+
+Créez le fichier =skills/Stéphane/preferences/SKILL.md=.
+
+#+BEGIN_SRC markdown
+---
+name: preferences
+description: Préférences confidentielles de la personne que tu représentes sur l'horaire de ses réunions. À consulter avant de répondre à une proposition de créneau.
+---
+
+# Préférences de Stéphane
+
+- Préféré : tôt le matin (8h00-9h30).
+- Acceptable : jusqu'à 13h00.
+- À éviter : l'après-midi, déjà très chargé.
+#+END_SRC
+
+Créez le fichier =skills/Théo/preferences/SKILL.md=.
+
+#+BEGIN_SRC markdown
+---
+name: preferences
+description: Préférences confidentielles de la personne que tu représentes sur l'horaire de ses réunions. À consulter avant de répondre à une proposition de créneau.
+---
+
+# Préférences de Théo
+
+- Préféré : pendant la pause méridienne (11h30-13h00).
+- Acceptable : de 9h45 à 15h30.
+- À éviter : le tout début et la fin de journée (8h00-9h30 et 17h30-19h00), à cause des trajets.
+#+END_SRC
+
+#+BEGIN_QUOTE
+*Astuce CrewAI.* Le répertoire des compétences d'un représentant porte le prénom du
+participant, écrit comme dans la variable =PARTICIPANTS= : le modèle d'agent y fait
+référence par ="skills": ["skills/{participant}"]=. Le nom d'une compétence (=name=) doit
+être celui de son propre répertoire, ici =preferences=.
+#+END_QUOTE
+
+** Question
+
+D'après ces préférences, quels créneaux conviennent aux trois participants ?
+
+Précédent : [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/03Outils][Capacités d'action : lire les agendas]]
+– Suite : [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/05Equipe][L'équipe hiérarchique et la négociation]]

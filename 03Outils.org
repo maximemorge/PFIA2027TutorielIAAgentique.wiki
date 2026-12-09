@@ -1,0 +1,86 @@
+* Capacités d'action : lire les agendas
+
+#+BEGIN_QUOTE
+*Concept – Capacités d'action.* Les outils (/tools/), les serveurs MCP (/Model Context
+Protocol/) et les applications (/apps/) donnent aux agents la capacité d'action : appeler
+des API, lire des fichiers, consulter un agenda. Le LLM décide quand et avec quels
+arguments appeler un outil, au vu de son nom, de sa description et du schéma de ses
+arguments. CrewAI l'exécute et renvoie le résultat au LLM.
+#+END_QUOTE
+
+** L'outil agenda
+
+Créez le fichier =tools/agenda.py=, qui définit l'outil de consultation d'un agenda : une
+classe héritant de =BaseTool=, avec un nom (=name=), une description (=description=) et une
+méthode =_run=, sans argument, qui renvoie au LLM les disponibilités calculées par la
+fonction =disponibilites= du module =calendrier=.
+
+#+BEGIN_SRC python
+"""Outil de consultation de l'agenda du participant représenté par l'agent."""
+
+from crewai.tools import BaseTool
+
+from calendrier import disponibilites, participants
+
+
+class Agenda(BaseTool):
+    name: str = "agenda"
+    description: str = "Indique, pour chaque créneau possible de la réunion, si la personne que tu représentes est libre ou occupée."
+    participant: str  # prénom du participant, tel qu'il figure dans la variable PARTICIPANTS
+
+    def _run(self) -> str:
+        return disponibilites(participants()[self.participant])
+#+END_SRC
+
+#+BEGIN_QUOTE
+*Astuce CrewAI.* Chaque représentant crée sa propre instance de l'outil, paramétrée dans
+le modèle d'agent :
+={"tool_type": "tools.agenda.Agenda", "participant": "{participant}"}=. Seul le
+représentant d'un participant peut donc lire son agenda, et le LLM ne peut pas choisir
+l'agenda qu'il consulte.
+#+END_QUOTE
+
+** L'outil salles_libres
+
+Créez l'outil =tools/salles_libres.py= du gestionnaire des salles. Il prend en argument le
+début d'un créneau, au format =AAAA-MM-JJTHH:MM=, décrit par un schéma Pydantic
+(=args_schema=), et renvoie les salles libres pendant ce créneau, ou la liste des créneaux
+possibles si l'argument n'en désigne aucun.
+
+#+BEGIN_SRC python
+"""Outil de recherche des salles libres pour un créneau de la réunion."""
+
+from datetime import datetime
+
+from crewai.tools import BaseTool
+from pydantic import BaseModel, Field
+
+from calendrier import PARIS, creneaux, libelle, salles_libres
+
+
+class SallesLibresInput(BaseModel):
+    debut: str = Field(..., description="Date et heure de début du créneau, au format AAAA-MM-JJTHH:MM.")
+
+
+class SallesLibresTool(BaseTool):
+    name: str = "salles_libres"
+    description: str = "Liste les salles libres pendant un créneau possible de la réunion."
+    args_schema: type[BaseModel] = SallesLibresInput
+
+    def _run(self, debut: str) -> str:
+        moment = datetime.fromisoformat(debut).replace(tzinfo=PARIS)
+        for creneau_debut, creneau_fin in creneaux():
+            if creneau_debut == moment:
+                salles = salles_libres(creneau_debut, creneau_fin)
+                return f"{libelle(creneau_debut, creneau_fin)} : " + (", ".join(salles) or "aucune salle libre")
+        return "Ce n'est pas un créneau possible. Créneaux : " + "; ".join(libelle(d, f) for d, f in creneaux())
+#+END_SRC
+
+#+BEGIN_QUOTE
+*Astuce CrewAI.* Le gestionnaire des salles désigne son outil par =custom:salles_libres= :
+CrewAI charge la première sous-classe de =BaseTool= du fichier =tools/salles_libres.py=.
+N'importez donc pas d'autre sous-classe de =BaseTool= dans un fichier d'outil.
+#+END_QUOTE
+
+Précédent : [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/02Agents][Les agents et leurs rôles]]
+– Suite : [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/04Preferences][Capacités de contexte : les préférences]]

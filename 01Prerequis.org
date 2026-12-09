@@ -1,0 +1,112 @@
+* Prérequis : préparation de l'environnement de développement
+
+#+BEGIN_QUOTE
+*Concept – Équipe d'agents.* Avec CrewAI, une application multi-agents est une *équipe*
+(/crew/) : un ensemble d'agents, chacun doté d'un rôle, d'un but et de capacités, qui
+accomplissent des *tâches* selon un *processus*. Dans un processus séquentiel, les tâches
+s'exécutent dans l'ordre, chacune confiée à un agent désigné. Dans un processus
+*hiérarchique*, un agent gestionnaire (/manager/) planifie le travail, le délègue aux
+autres agents, les interroge et valide leurs résultats. Le LLM fournit le raisonnement.
+CrewAI assure l'orchestration.
+#+END_QUOTE
+
+** Installer uv et CrewAI
+
+CrewAI nécessite une version de Python comprise entre 3.10 (incluse) et 3.14 (exclue).
+Installez le gestionnaire de projets Python =uv=, puis l'interface en ligne de commande de
+CrewAI.
+
+#+BEGIN_SRC sh
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv tool install crewai
+uv tool list
+#+END_SRC
+
+#+BEGIN_QUOTE
+*Astuce uv.* Si la version de Python installée sur votre machine ne convient pas
+(=python3 --version=), =uv= télécharge automatiquement une version compatible lors de la
+création de l'environnement virtuel du projet.
+#+END_QUOTE
+
+** Obtenir une clé RAGaRenn
+
+Le LLM =ilaas/qwen-3.8-27b= est servi par [[https://sso-chat.ragarenn.univ-rennes.fr][RAGaRenn]],
+service d'inférence de l'enseignement supérieur et de la recherche opéré par l'Université
+de Rennes, au travers d'une API compatible OpenAI. Son accès nécessite une clé d'API
+individuelle.
+
+Connectez-vous à https://sso-chat.ragarenn.univ-rennes.fr. Choisissez « ESR » si vous êtes
+un personnel appartenant à un établissement d'enseignement supérieur. Sinon, choisissez
+« Hors ESR » : votre compte sera mis en attente de validation manuelle par un
+administrateur (délai d'un jour ouvré), sauf s'il a déjà été autorisé. Une fois connecté,
+votre clé d'API se trouve en bas à droite de la page.
+
+#+BEGIN_QUOTE
+*Astuce RAGaRenn.* Créez votre compte avant le tutoriel : un compte « Hors ESR » n'est
+utilisable qu'après sa validation.
+#+END_QUOTE
+
+** Cloner le projet de départ
+
+Clonez le projet de départ, recopiez le fichier =.env.example= en =.env=, puis
+renseignez-y votre clé RAGaRenn (variable =OPENAI_API_KEY=). Installez enfin les
+dépendances du projet.
+
+#+BEGIN_SRC sh
+git clone https://github.com/maximemorge/PFIA2027TutorielIAAgentique.git
+cd PFIA2027TutorielIAAgentique
+cp .env.example .env
+uv sync
+#+END_SRC
+
+#+BEGIN_QUOTE
+*Astuce CrewAI.* Le fichier =.env= est ignoré par git : votre clé ne sera pas versionnée.
+Une variable =OPENAI_API_KEY= exportée dans votre terminal l'emporte sur celle de =.env= :
+supprimez-la (=unset OPENAI_API_KEY=) avant de lancer l'équipe.
+#+END_QUOTE
+
+#+BEGIN_SRC sh
+# Service RAGaRenn (API compatible OpenAI) : votre clé RAGaRenn
+OPENAI_API_KEY=votre-clé-ragarenn
+OPENAI_BASE_URL=https://sso-chat.ragarenn.univ-rennes.fr/api
+MODEL=openai/ilaas/qwen-3.8-27b
+# Agendas fictifs, publiés comme agendas Google publics : {} est remplacé par l'identifiant d'un agenda
+URL_AGENDA="https://calendar.google.com/calendar/ical/{}/public/basic.ics"
+# Lundi de la semaine de la réunion
+SEMAINE=2026-11-23
+# Participants (prénom:identifiant de l'agenda) : chaque prénom est aussi un répertoire de skills/
+PARTICIPANTS="Maxime:6abee032d08911a6961914647058db4e2691e273a3a5b55ae6fdaf66c625cfbe@group.calendar.google.com Stéphane:0950bbf0b694e48887f0494912ea0cec51d8754e7408138aff3c22a338f46201@group.calendar.google.com Théo:7d488f3478ae547312ccc3f21be6d186a98f672db58e8b6d97cfbf361a35e18c@group.calendar.google.com"
+# Identifiants des agendas des salles
+AGENDAS_SALLES="fb8cf937a08dd98e6d059a75e3f7dc4123abe98a3806eb6deddac807b69bfded@group.calendar.google.com 46d17e73dac9b9287854977844f63d641b2f0a0cd1d5aafbb569d0cdce5ff3b4@group.calendar.google.com 10119ace19dca7abd603a91e78958c8c22a939638efb9a45bee6cc54e862e1a0@group.calendar.google.com"
+#+END_SRC
+
+Le projet de départ est une équipe CrewAI au format JSON. Le fichier =.env= décrit aussi la
+réunion :
+- =URL_AGENDA= : l'adresse des agendas au format iCalendar, où ={}= est remplacé par
+  l'identifiant d'un agenda Google public ;
+- =SEMAINE= : le lundi de la semaine visée ;
+- =PARTICIPANTS= : la liste des participants, chacun décrit par =prénom:identifiant= ;
+- =AGENDAS_SALLES= : les identifiants des agendas des salles.
+
+** Le module calendrier
+
+Le module [[../blob/main/calendrier.py][calendrier.py]], fourni, exploite ces variables :
+
+|-------------------------------+-------------------------------------------------------------|
+| Fonction                      | Description                                                 |
+|-------------------------------+-------------------------------------------------------------|
+| =creneaux()=                  | les 30 créneaux possibles de la semaine (début, fin)        |
+| =libelle(debut, fin)=         | libellé lisible d'un créneau                                |
+| =conflits(agenda, debut, fin)= | événements d'un agenda qui chevauchent un créneau          |
+| =disponibilites(agenda)=      | texte indiquant, pour chaque créneau, si l'agenda est libre |
+| =salles_libres(debut, fin)=   | noms des salles libres pendant un créneau                   |
+| =participants()=              | prénom et identifiant de l'agenda de chaque participant     |
+|-------------------------------+-------------------------------------------------------------|
+
+Vérifiez que les agendas sont accessibles :
+
+#+BEGIN_SRC sh
+uv run --env-file .env python -c "import calendrier; print(calendrier.disponibilites(calendrier.participants()['Théo']))"
+#+END_SRC
+
+Suite : [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/02Agents][Les agents et leurs rôles]]

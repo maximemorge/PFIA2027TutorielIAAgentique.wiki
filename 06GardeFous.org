@@ -1,0 +1,214 @@
+* Sorties structurées et garde-fous
+
+#+BEGIN_QUOTE
+*Concept – Sortie structurée.* Le champ =output_pydantic= d'une tâche impose à sa sortie de
+se conformer à un modèle Pydantic. La sortie est alors non seulement structurée, mais aussi
+validée, et devient exploitable par du code (=resultat.pydantic=). Une sortie peut aussi
+respecter un format normalisé, comme le format iCalendar (=.ics=) des agendas.
+#+END_QUOTE
+
+** Le modèle Reunion
+
+Créez à la racine du projet le fichier =modeles.py=, qui définit le modèle Pydantic
+=Reunion= (début, fin, salle, participants et compte rendu de la négociation).
+
+#+BEGIN_SRC python
+"""Modèles Pydantic des sorties structurées de l'équipe."""
+
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+
+class Reunion(BaseModel):
+    debut: datetime = Field(description="Date et heure de début (heure de Paris)")
+    fin: datetime = Field(description="Date et heure de fin (heure de Paris)")
+    salle: str = Field(description="Salle réservée")
+    participants: list[str] = Field(description="Participants présents")
+    compte_rendu: str = Field(description="Propositions successives, réponses et motifs, jusqu'à l'accord")
+#+END_SRC
+
+Imposez ce modèle à la sortie de la tâche =negocier_reunion=, en ajoutant à celle-ci dans
+=crew.jsonc= :
+
+#+BEGIN_SRC js
+      "output_pydantic": {"python": "modeles.Reunion"},
+#+END_SRC
+
+#+BEGIN_QUOTE
+*Astuce CrewAI.* Un objet ={"python": "module.attribut"}= désigne, dans les fichiers JSONC,
+un objet Python défini dans un module à la racine du projet (classe, fonction, etc.).
+#+END_QUOTE
+
+#+BEGIN_QUOTE
+*Concept – Garde-fous des tâches.* Un garde-fou valide, et éventuellement transforme, la
+sortie d'une tâche. En cas d'échec, l'agent reçoit le motif du refus et recommence, dans la
+limite de =guardrail_max_retries= tentatives. Un garde-fou fondé sur une fonction Python
+renvoie un couple =(True, sortie)= ou =(False, motif)= : il est fiable et déterministe. Un
+garde-fou fondé sur un LLM est une description textuelle des critères à respecter.
+#+END_QUOTE
+
+** Vérifier la réunion
+
+Le coordinateur ne voit jamais les agendas : rien ne garantit que la réunion convenue est
+réellement possible. Créez à la racine du projet le fichier =garde_fous.py=, dont la
+fonction =verifier_reunion= vérifie, à l'aide du module =calendrier=, que la réunion occupe
+l'un des créneaux possibles, qu'aucun participant n'est occupé et que la salle est libre.
+
+#+BEGIN_SRC python
+"""Garde-fous déterministes appliqués aux sorties des tâches."""
+
+import re
+from datetime import timedelta
+from typing import Any
+
+from crewai import TaskOutput
+from icalendar import Calendar
+from pydantic import ValidationError
+
+from calendrier import PARIS, conflits, creneaux, participants, salles_libres
+from modeles import Reunion
+
+
+def normaliser(salle: str) -> str:
+    """Nom de salle sans le mot « salle », en minuscules, aux espaces près : « lovelace »."""
+    return " ".join(salle.lower().replace("salle", "").split())
+
+
+def lire_reunion(resultat: TaskOutput) -> Reunion | None:
+    """Renvoie la réunion décrite par la sortie, ou None si elle n'est pas conforme au modèle."""
+    if resultat.pydantic is not None:
+        return resultat.pydantic
+    # Avec des garde-fous, CrewAI ne convertit la sortie textuelle qu'après leur validation
+    texte = resultat.raw
+    try:
+        return Reunion.model_validate_json(texte[texte.find("{") : texte.rfind("}") + 1])
+    except ValidationError:
+        return None
+
+
+def verifier_reunion(resultat: TaskOutput) -> tuple[bool, Any]:
+    """Vérifie que la réunion occupe un créneau possible, sans conflit, dans une salle libre."""
+    reunion = lire_reunion(resultat)
+    if reunion is None:
+        return (False, "La sortie doit être un objet JSON conforme au modèle Reunion.")
+    # Les heures sont des heures de Paris : on ignore un éventuel décalage inventé par le LLM
+    debut = reunion.debut.replace(tzinfo=PARIS)
+    fin = reunion.fin.replace(tzinfo=PARIS)
+    if (debut, fin) not in creneaux():
+        return (False, "Le créneau ne fait pas partie des créneaux possibles de la réunion.")
+    if any(conflits(agenda, debut, fin) for agenda in participants().values()):
+        return (False, "Au moins un participant n'est pas libre sur ce créneau.")
+    libres = salles_libres(debut, fin)
+    if normaliser(reunion.salle) not in map(normaliser, libres):
+        return (False, f"La salle « {reunion.salle} » n'est pas libre sur ce créneau. Salles libres : {', '.join(libres)}.")
+    return (True, reunion.model_dump_json())
+#+END_SRC
+
+Ajoutez ce garde-fou à la tâche =negocier_reunion= :
+
+#+BEGIN_SRC js
+      "guardrail": {"python": "garde_fous.verifier_reunion"},
+      "guardrail_max_retries": 3
+#+END_SRC
+
+#+BEGIN_QUOTE
+*Astuce CrewAI.* Lorsqu'une tâche a des garde-fous et que l'agent répond par du texte, ce
+qui est toujours le cas du gestionnaire d'une équipe hiérarchique, CrewAI appelle le premier
+garde-fou /avant/ de convertir la sortie en modèle Pydantic : =resultat.pydantic= vaut alors
+=None=. C'est pourquoi =lire_reunion= lit elle-même l'objet JSON dans =resultat.raw=. Si le
+garde-fou renvoie =(True, texte)=, CrewAI convertit ce texte en modèle Pydantic.
+#+END_QUOTE
+
+*Question.* Pourquoi le garde-fou compare-t-il des noms de salle normalisés, et pourquoi son
+motif de refus énumère-t-il les salles libres ?
+
+** Vérifier l'invitation
+
+Ajoutez à la fin de =garde_fous.py= la fonction =verifier_ics=, qui retire un éventuel bloc
+de code Markdown autour du fichier iCalendar, vérifie à l'aide de la bibliothèque
+=icalendar= qu'il contient un unique événement doté des propriétés =UID=, =DTSTAMP=,
+=DTSTART=, =DTEND=, =SUMMARY= et =LOCATION=, d'une durée de 1h30, et renvoie le texte
+nettoyé.
+
+#+BEGIN_SRC python
+def verifier_ics(resultat: TaskOutput) -> tuple[bool, Any]:
+    """Vérifie que la sortie est un fichier iCalendar valide décrivant une réunion de 1h30."""
+    texte = re.sub(r"^```\w*\s*|\s*```$", "", resultat.raw.strip())
+    try:
+        agenda = Calendar.from_ical(texte)
+    except ValueError as erreur:
+        return (False, f"Le fichier iCalendar est invalide : {erreur}")
+    evenements = agenda.walk("VEVENT")
+    if len(evenements) != 1:
+        return (False, "Le fichier doit contenir exactement un événement VEVENT.")
+    evenement = evenements[0]
+    for propriete in ("UID", "DTSTAMP", "DTSTART", "DTEND", "SUMMARY", "LOCATION"):
+        if propriete not in evenement:
+            return (False, f"L'événement doit comporter la propriété {propriete}.")
+    if evenement.decoded("DTEND") - evenement.decoded("DTSTART") != timedelta(minutes=90):
+        return (False, "La réunion doit durer 1h30.")
+    return (True, texte)
+#+END_SRC
+
+** Rédiger l'invitation
+
+Ajoutez la tâche =rediger_invitation=, qui rédige, à partir de la réunion convenue,
+l'invitation au format iCalendar et l'enregistre dans =output/reunion.ics=. Voici la
+version finale de =crew.jsonc= :
+
+#+BEGIN_SRC js
+{
+  "name": "Organisation d'une réunion",
+  // Les agents dirigés par le coordinateur, auxquels equipe.py ajoute un représentant par participant
+  "agents": ["gestionnaire_salles"],
+  "tasks": [
+    {
+      "name": "negocier_reunion",
+      "description": "Organise une réunion de 1h30 entre les participants suivants : {participants}, la semaine du {semaine}, sur l'un des créneaux suivants : 8h00-9h30, 9h45-11h15, 11h30-13h00, 14h00-15h30, 15h45-17h15 ou 17h30-19h00, du lundi au vendredi. Leurs agendas et leurs préférences sont confidentiels : propose un créneau à chacun d'eux, recueille sa réponse motivée, puis fais une nouvelle proposition qui tient compte des contraintes et des préférences révélées, jusqu'à obtenir un créneau qui convienne à tous. Demande enfin au gestionnaire des salles une salle libre pour ce créneau.",
+      "expected_output": "Uniquement un objet JSON décrivant la réunion retenue, avec les champs debut et fin (AAAA-MM-JJTHH:MM:SS), salle, participants et compte_rendu (les propositions successives, les réponses et leurs motifs).",
+      "output_pydantic": {"python": "modeles.Reunion"},
+      "guardrail": {"python": "garde_fous.verifier_reunion"},
+      "guardrail_max_retries": 3
+    },
+    {
+      "name": "rediger_invitation",
+      "description": "Rédige l'invitation à la réunion retenue au format iCalendar (RFC 5545) : un VCALENDAR contenant un unique VEVENT avec UID, DTSTAMP, DTSTART et DTEND (heure de Paris, TZID=Europe/Paris), SUMMARY, LOCATION et DESCRIPTION.",
+      "expected_output": "Le contenu brut du fichier .ics, sans aucun autre texte.",
+      "context": ["negocier_reunion"],
+      "guardrail": {"python": "garde_fous.verifier_ics"},
+      "output_file": "output/reunion.ics"
+    }
+  ],
+  // Le coordinateur délègue les tâches aux agents et valide leurs résultats
+  "process": "hierarchical",
+  "manager_agent": "coordinateur",
+  "verbose": true,
+  // Pas de mémoire : elle nécessiterait un modèle d'embeddings
+  "memory": false,
+  // Limite le débit des requêtes envoyées au service RAGaRenn
+  "max_rpm": 20,
+  // equipe.py ajoute l'entrée participants, la liste des prénoms de la variable PARTICIPANTS
+  "inputs": {
+    "semaine": "23 novembre 2026"
+  }
+}
+#+END_SRC
+
+Lancez l'équipe et importez le fichier obtenu dans votre agenda.
+
+#+BEGIN_SRC sh
+crewai run
+#+END_SRC
+
+#+BEGIN_QUOTE
+*Astuce RAGaRenn.* Le service est partagé par toute la communauté de l'enseignement
+supérieur et de la recherche. Le champ ="max_rpm": 20= limite le débit des requêtes de
+l'équipe à 20 par minute.
+#+END_QUOTE
+
+*Question.* En renvoyant =(True, texte)=, que fait le garde-fou =verifier_ics= de la sortie
+de la tâche ?
+
+Précédent : [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/05Equipe][L'équipe hiérarchique et la négociation]]
+– Suite : [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/07Bilan][Bilan]]

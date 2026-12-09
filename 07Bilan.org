@@ -1,0 +1,10 @@
+* Bilan
+
+Parmi les traitements réalisés par votre équipe, lesquels relèvent du LLM et lesquels
+relèvent d'un code déterministe ?
+
+Quels avantages et quelles limites voyez-vous à un processus hiérarchique, comparé à un
+processus séquentiel où les tâches seraient confiées d'avance à chaque agent ?
+
+Précédent : [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/06GardeFous][Sorties structurées et garde-fous]]
+– Retour à l'[[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki][accueil]]

@@ -1,0 +1,82 @@
+Automatisation de processus avec CrewAI – tutoriel PFIA 2027
+
+* Tutoriel IA agentique
+
+Un *système multi-agentique* est un ensemble d'agents autonomes, s'appuyant sur un grand
+modèle de langue (/LLM - Large Language Model/), qui coopèrent pour accomplir une tâche
+complexe. [[https://crewai.com][CrewAI]] est un cadriciel /open source/ Python qui permet de
+constituer de telles équipes d'agents (/crews/) et d'orchestrer leur travail afin
+d'automatiser un processus métier.
+
+Ce tutoriel vous guide pas à pas dans la construction d'une équipe d'agents à laquelle on
+délègue la prise d'un rendez-vous sur un créneau d'1h30 entre 8h et 19h dans une salle
+libre. Les agendas (les contraintes fortes) et les préférences des participants sont
+confidentiels. Un coordinateur négocie avec un agent représentant chaque participant par
+échange de propositions, en découvrant au fur et à mesure les contraintes et les
+préférences pertinentes, puis obtient une salle auprès du gestionnaire des salles.
+
+* Avertissement
+
+En amont du tutoriel, préparez votre machine et créez votre compte RAGaRenn en suivant les
+instructions de la page
+[[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/01Prerequis][Prérequis]].
+Un compte « Hors ESR » n'est utilisable qu'après sa validation manuelle (un jour ouvré).
+
+* Exemple
+
+Pour illustrer le fonctionnement du système, nous prendrons l'exemple de trois
+participants, Maxime, Stéphane et Théo, qui doivent se réunir la semaine du 23 novembre
+2026, et de trois salles. Leurs agendas sont fictifs et publiés comme agendas Google
+publics. Théo préfère les réunions pendant la pause méridienne, Stéphane tôt le matin et
+Maxime en fin de journée.
+
+#+BEGIN_EXAMPLE
+                      Coordinateur (agent gestionnaire)
+          ┌──────────────┬─────────┴──────┬─────────────────┐
+     Représentant    Représentant     Représentant     Gestionnaire
+     de Maxime       de Stéphane      de Théo          des salles
+     outil agenda    outil agenda     outil agenda     outil salles_libres
+     préférences     préférences      préférences
+          └──────────────┴──── agendas iCalendar ──────────┘
+#+END_EXAMPLE
+
+Le coordinateur délègue et interroge un agent par participant et le gestionnaire des
+salles, qui consultent les agendas des participants et des salles. Il produit la réunion
+convenue (=Reunion=) et l'invitation =reunion.ics=.
+
+* Public visé
+
+Ce tutoriel s'adresse aux chercheurs, ingénieurs et étudiants possédant de bonnes
+compétences en programmation Python, mais qui ne sont pas spécialistes de l'IA agentique.
+
+* Concepts abordés
+
+1. L'équipe d'agents et le processus hiérarchique, dans lequel un agent gestionnaire
+   planifie le travail, le délègue aux autres agents et valide leurs résultats.
+2. Les capacités de contexte (rôle, but, histoire, compétences) qui façonnent le prompt
+   d'un agent.
+3. Les capacités d'action (outils) qui permettent à un agent d'agir sur son
+   environnement.
+4. Les sorties structurées et les garde-fous, qui rendent les résultats exploitables par
+   du code et en garantissent la validité.
+
+* Services
+
+Le tutoriel n'utilise que des services de l'enseignement supérieur et de la recherche.
+
+|---------------+----------------------------------------+------------------+----------------------------------------------|
+| Service       | Utilisation                            | Accès            | URL                                          |
+|---------------+----------------------------------------+------------------+----------------------------------------------|
+| RAGaRenn      | LLM =ilaas/qwen-3.8-27b=               | clé individuelle | https://sso-chat.ragarenn.univ-rennes.fr     |
+| Google Agenda | agendas fictifs des participants/salles | public           | https://calendar.google.com                  |
+|---------------+----------------------------------------+------------------+----------------------------------------------|
+
+* Déroulement
+
+1. [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/01Prerequis][Prérequis]] : préparation de l'environnement de développement
+2. [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/02Agents][Les agents et leurs rôles]]
+3. [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/03Outils][Capacités d'action : lire les agendas]]
+4. [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/04Preferences][Capacités de contexte : les préférences]]
+5. [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/05Equipe][L'équipe hiérarchique et la négociation]]
+6. [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/06GardeFous][Sorties structurées et garde-fous]]
+7. [[https://github.com/maximemorge/PFIA2027TutorielIAAgentique/wiki/07Bilan][Bilan]]
